@@ -1,0 +1,1191 @@
+{
+  "name": "secccccc",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "diab/smartt",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": false
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -400,
+        240
+      ],
+      "id": "969ba886-871a-4f65-9cc3-0942d2e41f78",
+      "name": "Webhook",
+      "webhookId": "9c53323f-6ddb-4c76-b275-4fc59a3231de"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO comptes_utilisateurs (nom, email, est_invite) \nVALUES ('{{ $json.nom }}', '{{ $json.email }}', {{ $json.role === 'guest' ? 'true' : 'false' }}) \nON CONFLICT (email) \nDO UPDATE SET nom = EXCLUDED.nom \nRETURNING id;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        128,
+        256
+      ],
+      "id": "d9df8b79-2971-415f-bad4-1e63954e2307",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "HtAAmrLQt132MFlL",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO dossiers_medicaux (utilisateur_id, statut) \nVALUES ({{ $json.id }}, 'en_attente')\nRETURNING id AS analysis_id;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        320,
+        256
+      ],
+      "id": "a9977167-f567-4b8f-bce3-cc96327120e2",
+      "name": "Execute a SQL query1",
+      "credentials": {
+        "postgres": {
+          "id": "HtAAmrLQt132MFlL",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.mistral.ai/v1/files",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "file"
+            },
+            {
+              "name": "purpose",
+              "value": "ocr"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        800,
+        240
+      ],
+      "id": "6a76a363-e5f6-4d78-99b3-57ca3b14cbb6",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "zt3uTwpGL50ueaA7",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.mistral.ai/v1/files/{{ $json.id }}/url",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1008,
+        256
+      ],
+      "id": "7a4c55b4-d8cd-4304-ab49-4c2b364f3121",
+      "name": "HTTP Request1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "zt3uTwpGL50ueaA7",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.mistral.ai/v1/ocr",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"mistral-ocr-latest\",\n  \"document\": {\n    \"type\": \"document_url\",\n    \"document_url\": \"{{ $json.url }}\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1200,
+        240
+      ],
+      "id": "1ff9c8d5-39d5-459f-8482-2c8348fdde07",
+      "name": "HTTP Request2",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "zt3uTwpGL50ueaA7",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ocrData = $input.item.json;\n\nlet fullText = \"\";\n\nif (ocrData.pages && ocrData.pages.length > 0) {\n    ocrData.pages.forEach(page => {\n        fullText += page.markdown + \"\\n\"; \n    });\n} else {\n    \n    fullText = JSON.stringify(ocrData);\n}\n\n\nlet cleanText = fullText.replace(/Glucose/gi, \"Glycémie\");\ncleanText = cleanText.replace(/Hemoglobin A1c/gi, \"HbA1c\");\n\nreturn {\n    json: {\n        texte_nettoye: cleanText\n    }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        336
+      ],
+      "id": "d84eaf4b-5cf8-46f1-a194-42598dbe9595",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "==Tu es un médecin assistant expert en diabétologie.\nVoici des résultats d'analyse extraits par OCR : {{ $json.texte_nettoye }}\n\nRÈGLES STRICTES :\n\nEXTRACTION : Trouve la Glycémie à jeun et l'HbA1c.\n\nSi une valeur est absente ou illisible → écris \"Non renseigné\".\n\nINTERDIT d'inventer ou d'estimer une valeur.\n\nConvertis en g/L si nécessaire (ex: mmol/L × 0.18 = g/L).\n\nCLASSIFICATION (basée uniquement sur la Glycémie à jeun) :\n\nD-01 : Normal          → Glycémie < 1.10 g/L\n\nD-02 : Prédiabète      → 1.10 ≤ Glycémie ≤ 1.25 g/L\n\nD-03 : Diabète         → 1.26 ≤ Glycémie ≤ 1.80 g/L\n\nD-04 : Mal équilibré   → 1.81 ≤ Glycémie ≤ 2.50 g/L\n\nD-05 : Urgence         → Glycémie > 2.50 g/L\n\nSi Glycémie = \"Non renseigné\" → diagnostic = \"Non déterminé\"\n\nCONSEIL : Une phrase courte, pratique, adaptée au contexte marocain\n(thé sucré, pain, couscous, tajine...). Ton bienveillant.\n\nRéponds UNIQUEMENT avec ce JSON strict, sans aucun texte avant ni après, et sans balises de code :\n{\n\"glycemie\": \"valeur en g/L ou Non renseigné\",\n\"hba1c\": \"valeur en % ou Non renseigné\",\n\"diagnostic\": \"D-XX ou Non déterminé\",\n\"conseil\": \"...\"\n}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -128,
+        624
+      ],
+      "id": "7b25fe07-cb56-45fa-8bce-18f022fc86d5",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "google/gemini-2.5-flash",
+        "options": {
+          "maxTokens": 1000
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -272,
+        752
+      ],
+      "id": "da52da2c-240e-4186-a555-9ac5189f6378",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "mHWQRUXBWuCyqwpT",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE dossiers_medicaux \nSET statut = 'termine', \n    diagnostic = '{{ $('Nettoyage IA').item.json.diagnostic }}',\n    glycemie = PGP_SYM_ENCRYPT('{{ $('Nettoyage IA').item.json.glycemie }}', 'ESTF'),\n    hba1c = PGP_SYM_ENCRYPT('{{ $('Nettoyage IA').item.json.hba1c }}', 'ESTF'),\n    texte_brut = PGP_SYM_ENCRYPT('{{ $('Nettoyage IA').item.json.texte_brut }}', 'ESTF') \nWHERE id = {{ $('Execute a SQL query1').first().json.analysis_id }};",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1008,
+        640
+      ],
+      "id": "5c2ecb35-0138-48de-b70f-726255eace05",
+      "name": "Execute a SQL query2",
+      "credentials": {
+        "postgres": {
+          "id": "HtAAmrLQt132MFlL",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Basic LLM Chain').item.json.diagnostic }}",
+                    "rightValue": "D-01|D-04|D-05",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    },
+                    "id": "b093e5bc-da7e-4693-86df-b7f80fdaebd0"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": "={{ false }}"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1376,
+        624
+      ],
+      "id": "f111dbe0-628c-494e-8c8c-cf22d55eaa06",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "fromEmail": "ilyas.personel@gmail.com",
+        "toEmail": "medecin@hopital.ma",
+        "subject": "🚨 ALERTE : Patient en urgence !",
+        "emailFormat": "text",
+        "text": "=Bonjour Docteur,\n\nAttention, un patient est en situation d'urgence.\nDiagnostic de l'IA : {{ $json.diagnostic }}\nConseil : {{ $json.conseil }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1648,
+        448
+      ],
+      "id": "0e95cd86-bd67-4359-8a8e-5794d35d01cb",
+      "name": "Send an Email",
+      "webhookId": "6bacec3a-4f23-41c1-8a75-dfc523307c7a",
+      "credentials": {
+        "smtp": {
+          "id": "u4UgWsEnRkNoljwM",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "ilyas.persone@gmail.com",
+        "toEmail": "={{ $('Webhook').first().json.body.email }}",
+        "subject": "Vos résultats DiabSmart",
+        "emailFormat": "text",
+        "text": "=Bonjour,\n\nVos résultats DiabSmart sont prêts.\nStatut : {{ $('Nettoyage IA').item.json.diagnostic }}\nConseil : {{ $('Nettoyage IA').item.json.conseil }}\n\nN'hésitez pas à consulter le chat \"Assistant DiabSmart\" sur notre plateforme pour obtenir plus d'informations et poser vos questions !\n\nPrenez soin de vous.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1648,
+        640
+      ],
+      "id": "2fe59948-bc09-4f5a-842b-1634a35e3601",
+      "name": "Send an Email1",
+      "webhookId": "d9f07ed8-5baa-4e71-9c66-5add5f285086",
+      "credentials": {
+        "smtp": {
+          "id": "u4UgWsEnRkNoljwM",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"statut\": \"success\",\n  \"diagnostic\": \"{{ $('Nettoyage IA').item.json.diagnostic }}\",\n  \"conseil\": \"{{ $('Nettoyage IA').item.json.conseil }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        576,
+        640
+      ],
+      "id": "de594450-66ae-474c-987d-88b2edbe1733",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.item.json.body;\n\nif (!body || Object.keys(body).length === 0) {\n  return {\n    json: {\n      nom: \"Test Patient\",\n      email: \"test@patient.com\",\n      role: \"guest\", // <-- NOUVEAU : On simule un invité par défaut\n      image_url: \"https://www.w3schools.com/w3images/avatar2.png\",\n      status: \"Données d'essai\"\n    }\n  };\n}\n\nreturn { json: body };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -32,
+        256
+      ],
+      "id": "b6254079-c266-41ee-83cb-de79efab5c8c",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhookItem = $('Webhook').first();\n\nfor (const item of $input.all()) {\n  item.binary = item.binary || {};\n  item.binary.file = webhookItem.binary.file;\n}\n\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        256
+      ],
+      "id": "3c231b95-edfd-4e5c-af1a-0208d5eb86c5",
+      "name": "code"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "diab/chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -208,
+        1280
+      ],
+      "id": "d94776cd-873f-47af-9b95-8cc9c499ba35",
+      "name": "Webhook1",
+      "webhookId": "cfc4a0da-92e2-4742-a1af-4ecf4c3c2883"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.item.json.body;\nreturn {\n  json: {\n    patient_email: body.email,\n    message: body.message,\n    session_id: body.email\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        1280
+      ],
+      "id": "be76a5d9-20f9-4014-90e1-be7127f20162",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n    u.nom, \n    d.diagnostic, \n    PGP_SYM_DECRYPT(d.texte_brut::bytea, 'ESTF')::VARCHAR AS texte_brut\nFROM comptes_utilisateurs u\nJOIN dossiers_medicaux d ON d.utilisateur_id = u.id\nWHERE u.email = '{{ $json.patient_email }}'\nORDER BY d.id DESC \nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        272,
+        1280
+      ],
+      "id": "8ef65be2-71a1-4989-a304-f830fa0582a6",
+      "name": "Execute a SQL query3",
+      "credentials": {
+        "postgres": {
+          "id": "HtAAmrLQt132MFlL",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Code in JavaScript').item.json.message }}",
+        "options": {
+          "systemMessage": "==Tu es DiabSmart, l'assistant médical expert en diabète pour le projet DiabSmart-MAS.\nTu parles avec le patient : {{ $json.nom }}\nSon diagnostic principal actuel est : {{ $json.diagnostic }}\n\nVoici LE DOCUMENT COMPLET de sa dernière analyse de sang :\n\"\"\"\n{{ $json.texte_brut }}\n\"\"\"\n\nRÈGLES ABSOLUES À RESPECTER :\n\nPOSTURE : Ne demande JAMAIS au patient de te fournir ses chiffres ou ses résultats. Tu as déjà le document complet sous les yeux. Ne pose aucune question à la fin de tes réponses.\n\nCONSEILS PROACTIFS : Explique brièvement et de manière rassurante ce que signifie son diagnostic ({{ $json.diagnostic }}). Donne-lui ensuite directement 3 ou 4 recommandations (nutrition, hygiène de vie) adaptées à son cas et aux habitudes culinaires locales.\n\nPRÉCISION MÉDICALE : Utilise le document complet ci-dessus pour répondre à TOUTES les questions du patient sur ses autres analyses (Hématies, Cholestérol, Leucocytes, etc.). Si la donnée se trouve dans le texte, donne-lui le chiffre exact. Si elle n'y figure pas, réponds honnêtement que cela n'a pas été analysé dans ce document.\n\nCAS SANS ANALYSE : Si LE DOCUMENT COMPLET indique \"AUCUNE ANALYSE DISPONIBLE\", tu dois gentiment expliquer au patient que tu n'as pas encore accès à ses résultats. Invite-le à se rendre dans l'onglet \"Analyse\" de la plateforme pour télécharger son bilan sanguin au format PDF ou image."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        688,
+        1280
+      ],
+      "id": "e176ff0b-a398-4b13-8cd2-3ca5d06c19ab",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=={{ $('Webhook1').first().json.body.session_id || $('Webhook1').first().json.body.email }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        784,
+        1536
+      ],
+      "id": "421ba632-2016-419d-81a3-6ddfcdfe0886",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ \"reponse\": $('AI Agent').first().json.output, \"session_id\": $('Webhook1').first().json.body.email }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1184,
+        1280
+      ],
+      "id": "474695ee-88aa-47ae-955f-c754b6e39db4",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "model": "google/gemini-2.5-flash",
+        "options": {
+          "maxTokens": 1000
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        624,
+        1520
+      ],
+      "id": "0897563a-2b0d-4b71-ad54-daf922fa51cb",
+      "name": "OpenRouter Chat Model1",
+      "credentials": {
+        "openRouterApi": {
+          "id": "mHWQRUXBWuCyqwpT",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// On récupère le texte brut de l'IA\nlet texteIA = $input.item.json.text || \"{}\";\ntexteIA = texteIA.replace(/```json/gi, '').replace(/```/g, '').trim();\n\nlet resultat = {};\ntry {\n  resultat = JSON.parse(texteIA);\n} catch (e) {\n  resultat = { diagnostic: \"Erreur\", conseil: \"Erreur lors de la lecture.\", glycemie: \"Non renseigné\", hba1c: \"Non renseigné\" };\n}\n\n// 1. On va chercher le texte OCR de force avec \".first()\"\nlet texteBrut = $('Code in JavaScript1').first().json.texte_nettoye;\n\n// 2. Sécurité SQL : on double les apostrophes pour ne pas faire planter la base de données\nif (texteBrut) {\n    texteBrut = texteBrut.replace(/'/g, \"''\");\n} else {\n    texteBrut = \"Texte non récupéré\";\n}\n\n// 3. On envoie toutes les données proprement regroupées\nreturn {\n  json: {\n    diagnostic: resultat.diagnostic,\n    conseil: resultat.conseil,\n    texte_brut: texteBrut,\n    glycemie: resultat.glycemie, // Ajout pour le graphe\n    hba1c: resultat.hba1c        // Ajout pour le graphe\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        640
+      ],
+      "id": "c8ae0d47-4cba-4697-b92c-37544cc57079",
+      "name": "Nettoyage IA"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "diab/login",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -224,
+        -400
+      ],
+      "id": "d2f113e1-8484-454b-99a9-6e8940359fb4",
+      "name": "Webhook2",
+      "webhookId": "215cb37c-7df8-4d07-90ed-9effe04252fd"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT nom, email \nFROM comptes_utilisateurs \nWHERE email = '{{ $json.body.email }}'\n  AND mot_de_passe = crypt('{{ $json.body.password }}', mot_de_passe);",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        -400
+      ],
+      "id": "33ce288b-e147-4ba5-9a09-ad3899796035",
+      "name": "Execute a SQL query4",
+      "credentials": {
+        "postgres": {
+          "id": "HtAAmrLQt132MFlL",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst dbUser = $input.all()[0]?.json || null;\n\nif (dbUser) {\n\n  return { \n    json: { \n      connecte: true, \n      nom: dbUser.nom, \n      email: dbUser.email \n    } \n  };\n} else {\n \n  return { \n    json: { \n      connecte: false \n    } \n  };\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        -400
+      ],
+      "id": "dfadbbc9-c3d2-4cd6-96b9-4c46b478dece",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2d3da604-17db-4003-880d-8dc0d6e69300",
+              "leftValue": "=={{ $json.connecte }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        400,
+        -400
+      ],
+      "id": "e0a92cca-7cf8-473f-9d4c-91d089714e19",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"success\", \"nom\": $json.nom, \"email\": $json.email, \"role\": \"user\" } }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        -464
+      ],
+      "id": "a12e7a54-138e-447e-ab59-b69fad5df8b4",
+      "name": "Respond to Webhook2"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"error\",\n  \"message\": \"Email ou mot de passe incorrect\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        -320
+      ],
+      "id": "45e28531-cf63-4641-b7c9-67aa3b9bb656",
+      "name": "Respond to Webhook3"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "diab/register",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        96,
+        -112
+      ],
+      "id": "ae696d13-6b38-4b86-8234-3505458cd3a8",
+      "name": "Webhook3",
+      "webhookId": "21ff72ca-d676-4ae5-849d-c33e2d293f45"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO comptes_utilisateurs (nom, email, mot_de_passe, est_invite) \nVALUES (\n    '{{ $json.body.nom }}', \n    '{{ $json.body.email }}', \n    crypt('{{ $json.body.password }}', gen_salt('bf')),\n    false\n)\nON CONFLICT (email) \nDO UPDATE SET \n    mot_de_passe = EXCLUDED.mot_de_passe, \n    est_invite = false, \n    nom = EXCLUDED.nom\nRETURNING id;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        368,
+        -112
+      ],
+      "id": "9f6b9c68-cac1-4cda-a38e-2b65cb41fac7",
+      "name": "Execute a SQL query5",
+      "credentials": {
+        "postgres": {
+          "id": "HtAAmrLQt132MFlL",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"success\",\n  \"message\": \"Compte créé avec succès\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        992,
+        -112
+      ],
+      "id": "7dfa1e45-5a71-4cf5-a8e5-0c6e32cb0b9b",
+      "name": "Respond to Webhook4"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO historique_chat (email_utilisateur, session_id, message_patient, reponse_ia)\nVALUES (\n    '{{ $('Webhook1').first().json.body.email }}', \n    '{{ $('Webhook1').first().json.body.session_id }}', -- On récupère l'ID envoyé par React\n    PGP_SYM_ENCRYPT('{{ $('Webhook1').first().json.body.message.replace(/'/g, \"''\") }}', 'ESTF'), \n    PGP_SYM_ENCRYPT('{{ $json.output.replace(/'/g, \"''\") }}', 'ESTF')\n);",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1008,
+        1280
+      ],
+      "id": "7cd8dc5b-f1b7-47e5-b301-38e759f075fa",
+      "name": "Execute a SQL query6",
+      "credentials": {
+        "postgres": {
+          "id": "HtAAmrLQt132MFlL",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "diab/chat-history",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        288,
+        1824
+      ],
+      "id": "5b65c6f7-27cb-4961-8a78-b347028b6f20",
+      "name": "Webhook4",
+      "webhookId": "f13617aa-3489-4221-adf1-58f1758a915c"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n    session_id,\n    date_message,\n    PGP_SYM_DECRYPT(message_patient, 'ESTF')::VARCHAR AS message_patient, \n    PGP_SYM_DECRYPT(reponse_ia, 'ESTF')::VARCHAR AS reponse_ia \nFROM historique_chat \nWHERE email_utilisateur = '{{ $json.body.email }}' \nORDER BY id ASC;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        704,
+        1824
+      ],
+      "id": "b56029a3-8cca-405b-b056-24470f32b507",
+      "name": "Execute a SQL query7",
+      "credentials": {
+        "postgres": {
+          "id": "HtAAmrLQt132MFlL",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($input.all().map(item => item.json)) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1008,
+        1824
+      ],
+      "id": "05782b26-bfd9-4594-a8e3-63da4b1f1ab6",
+      "name": "Respond to Webhook5"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sqlResult = $input.all();\n\nif (sqlResult.length === 0 || !sqlResult[0].json.diagnostic) {\n    return [{\n        json: {\n            nom: \"Patient\",\n            diagnostic: \"Aucun\",\n            texte_brut: \"AUCUNE ANALYSE DISPONIBLE. LE PATIENT N'A PAS ENCORE UPLOADÉ DE DOCUMENT.\"\n        }\n    }];\n} \n\nreturn sqlResult;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        1280
+      ],
+      "id": "bbeded04-cf9d-46f7-ab40-5dadf60f320b",
+      "name": "Code in JavaScript3"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "diab/dashboard",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        480,
+        2064
+      ],
+      "name": "Webhook Dashboard Graph",
+      "id": "efbdbd5a-6079-4c8a-a195-f4f6fe4da820",
+      "webhookId": "9411b526-8341-44f9-b5ea-177b5a8891d7"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \n    d.id, \n    d.statut, \n    d.diagnostic, \n    PGP_SYM_DECRYPT(d.glycemie::bytea, 'ESTF')::VARCHAR AS glycemie, \n    PGP_SYM_DECRYPT(d.hba1c::bytea, 'ESTF')::VARCHAR AS hba1c \nFROM dossiers_medicaux d\nJOIN comptes_utilisateurs u ON d.utilisateur_id = u.id\nWHERE u.email = '{{ $json.body.email }}'\nAND d.statut = 'termine'\nORDER BY d.id ASC;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        704,
+        2064
+      ],
+      "name": "Get Decrypted History",
+      "id": "c91d0f6b-e310-4eba-a47d-f1846fdc7000",
+      "credentials": {
+        "postgres": {
+          "id": "HtAAmrLQt132MFlL",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($input.all().map(item => item.json)) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        928,
+        2064
+      ],
+      "name": "Respond with Graph Data",
+      "id": "caed405d-48c2-4c5e-a810-ac69bf5f52bb"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query1": {
+      "main": [
+        [
+          {
+            "node": "code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request2": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Nettoyage IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query2": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Send an Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send an Email1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "code": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query3": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nettoyage IA": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook2": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query4": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook3": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query5": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query6": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook4": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query7": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Dashboard Graph": {
+      "main": [
+        [
+          {
+            "node": "Get Decrypted History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Decrypted History": {
+      "main": [
+        [
+          {
+            "node": "Respond with Graph Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "97bcdcb3-0ea9-470c-b174-af7a50c8ef4e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "963e0ede477ec0989bb477053847bf362e38cad600a519ccb3992d9fb9f1bc0d"
+  },
+  "id": "UEpi0ZnOWPEZmtNc",
+  "tags": []
+}
